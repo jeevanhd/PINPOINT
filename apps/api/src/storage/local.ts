@@ -12,10 +12,10 @@ export class LocalStorage implements StorageDriver {
   }
 
   private resolveKey(key: string): string {
-    const root = this.root();
-    const target = path.resolve(root, key);
-    if (!target.startsWith(root)) throw notFound('File not found');
-    return target;
+    if (!/^uploads\/[a-z0-9]+-[a-f0-9]{32}\.(pdf|jpg|png|webp)$/.test(key)) {
+      throw notFound('File not found');
+    }
+    return path.join(this.root(), key);
   }
 
   async put(input: PutInput): Promise<{ key: string; url: string }> {
@@ -35,7 +35,7 @@ export class LocalStorage implements StorageDriver {
   }
 
   url(key: string): string {
-    return `${env.PUBLIC_API_URL.replace(/\/$/, '')}/api/files/${key}`;
+    return `/api/files/${key}`;
   }
 
   async remove(key: string): Promise<void> {

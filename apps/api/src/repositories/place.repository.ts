@@ -8,6 +8,9 @@ export const placeRepository = {
       include: { _count: { select: { flags: true } } },
     });
   },
+  findByImageKey(userId: string, imageKey: string) {
+    return prisma.place.findFirst({ where: { userId, imageKey }, select: { id: true } });
+  },
   findForUser(userId: string, id: string) {
     return prisma.place.findFirst({
       where: { id, userId },

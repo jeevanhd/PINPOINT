@@ -1,0 +1,113 @@
+name: pinpoint-production
+
+x-runtime: &runtime
+  image: pinpoint-runtime:local
+  build:
+    context: .
+    target: runtime
+  init: true
+  restart: unless-stopped
+
+x-runtime-env: &runtime-env
+  NODE_ENV: production
+  WEB_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
+  TRUST_PROXY_HOPS: 1
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+  DATABASE_URL: postgresql://pinpoint:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/pinpoint?schema=public
+  REDIS_URL: redis://redis:6379
+  ALLOW_MOCK_AI: ${ALLOW_MOCK_AI:-false}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+  LOCAL_STORAGE_DIR: /app/apps/api/storage
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pinpoint
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: pinpoint
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'pinpoint', '-d', 'pinpoint']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *runtime
+    restart: 'no'
+    environment:
+      DATABASE_URL: postgresql://pinpoint:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/pinpoint?schema=public
+    command: ['./node_modules/.bin/prisma', 'migrate', 'deploy', '--schema', 'apps/api/prisma/schema.prisma']
+    working_dir: /app
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *runtime
+    environment: *runtime-env
+    volumes:
+      - storage:/app/apps/api/storage
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/api/ready',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    stop_grace_period: 30s
+
+  worker:
+    <<: *runtime
+    environment: *runtime-env
+    command: ['node', '--import', 'tsx', 'src/worker.ts']
+    volumes:
+      - storage:/app/apps/api/storage
+    depends_on:
+      api:
+        condition: service_healthy
+    stop_grace_period: 60s
+
+  gateway:
+    image: pinpoint-gateway:local
+    build:
+      context: .
+      target: gateway
+    environment:
+      CADDY_SITE: ${CADDY_SITE:-${APP_ORIGIN:?Set APP_ORIGIN}}
+    ports:
+      - '${HTTP_BIND:-80}:80'
+      - '${HTTPS_BIND:-443}:443'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  storage:
+  caddy_data:
+  caddy_config:

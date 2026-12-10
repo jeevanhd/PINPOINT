@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pinpoint
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: pinpoint_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pinpoint -d pinpoint_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://pinpoint:test-password@localhost:5432/pinpoint_test?schema=public
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run db:generate -w @pinpoint/api
+      - run: npm run db:deploy -w @pinpoint/api
+      - run: npm run verify
+      - run: npm run build
+
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_ORIGIN: http://localhost:8080
+      CADDY_SITE: ':80'
+      HTTP_BIND: 127.0.0.1:8080
+      HTTPS_BIND: 127.0.0.1:8443
+      ALLOW_MOCK_AI: 'true'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build and start production stack
+        run: |
+          printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env.production
+          docker compose --env-file .env.production -f compose.production.yml build api gateway
+          docker compose --env-file .env.production -f compose.production.yml up -d --no-build --wait --wait-timeout 120
+          curl --fail --silent --show-error --retry 10 --retry-connrefused "$APP_ORIGIN/api/ready"
+      - run: node scripts/smoke-production.mjs "$APP_ORIGIN"
+      - name: Service logs
+        if: failure()
+        run: docker compose --env-file .env.production -f compose.production.yml logs --no-color
+      - name: Remove test stack
+        if: always()
+        run: docker compose --env-file .env.production -f compose.production.yml down -v

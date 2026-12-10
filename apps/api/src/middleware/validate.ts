@@ -1,11 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
-import { ZodError, type ZodTypeAny } from 'zod';
+import { ZodError, type ZodType } from 'zod';
 import { AppError } from '../lib/errors';
 
 interface Schemas {
-  body?: ZodTypeAny;
-  params?: ZodTypeAny;
-  query?: ZodTypeAny;
+  body?: ZodType;
+  params?: ZodType<Request['params']>;
+  query?: ZodType<Request['query']>;
 }
 
 /** Validates and replaces req.body / req.params / req.query with parsed values. */

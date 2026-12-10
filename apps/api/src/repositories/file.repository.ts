@@ -4,6 +4,9 @@ export const fileRepository = {
   listForTopic(userId: string, topicId: string) {
     return prisma.topicFile.findMany({ where: { topicId, userId }, orderBy: { createdAt: 'asc' } });
   },
+  findByStorageKey(userId: string, storageKey: string) {
+    return prisma.topicFile.findFirst({ where: { userId, storageKey }, select: { id: true } });
+  },
   findForUser(userId: string, id: string) {
     return prisma.topicFile.findFirst({ where: { id, userId } });
   },

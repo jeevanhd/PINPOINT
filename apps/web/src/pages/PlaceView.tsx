@@ -9,6 +9,7 @@ import type { FlagDto, PlaceDetailDto, TopicDto } from '@pinpoint/shared';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { queryKeys } from '../lib/query';
 import { useLiveUpdates } from '../hooks/useLiveUpdates';
+import { PlaceImage } from '../components/PlaceImage';
 import { Button } from '../components/ui/Button';
 import { Sheet } from '../components/ui/Sheet';
 import { FadeIn } from '../components/ui/Motion';
@@ -201,7 +202,7 @@ export function PlaceView() {
                 className={cn('relative w-full select-none', (placing || pendingGaps.length > 0) && 'cursor-crosshair')}
                 onClick={onPhotoTap}
               >
-                <img src={place.imageUrl} alt={place.name} className="block w-full" draggable={false} />
+                <PlaceImage src={place.imageUrl} alt={place.name} className="block w-full" draggable={false} />
                 {place.flags.map((flag) => {
                   const isSelected = selected?.id === flag.id;
                   return (

@@ -10,6 +10,7 @@ import { apiGet, apiPost } from '../lib/api';
 import { queryKeys } from '../lib/query';
 import { useLiveUpdates } from '../hooks/useLiveUpdates';
 import { connectSocket } from '../lib/socket';
+import { PlaceImage } from '../components/PlaceImage';
 import { Button } from '../components/ui/Button';
 import { FadeIn } from '../components/ui/Motion';
 import { EmptyState } from '../components/ui/States';
@@ -214,7 +215,7 @@ export function Recall() {
 
           <div className="relative overflow-hidden rounded-card border border-line bg-[#1C1A17]">
             <div className="relative">
-              <img src={round.imageUrl} alt={round.placeName} className="block w-full opacity-[0.92]" />
+              <PlaceImage src={round.imageUrl} alt={round.placeName} className="block w-full opacity-[0.92]" />
               {flags.map((flag) => {
                 const outcome = results[flag.id];
                 const isActive = activeFlag === flag.id;
@@ -342,7 +343,7 @@ export function Recall() {
 
           <div className="overflow-hidden rounded-card border border-line bg-[#1C1A17]">
             <div className="relative">
-              <img src={round.imageUrl} alt={round.placeName} className="block w-full opacity-90" />
+              <PlaceImage src={round.imageUrl} alt={round.placeName} className="block w-full opacity-90" />
               {heat.map(({ flag, outcome }) =>
                 flag ? (
                   <span

@@ -6,13 +6,13 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@pinpoint/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
-      '@': path.resolve(__dirname, './src'),
+      '@pinpoint/shared': path.resolve(import.meta.dirname, '../../packages/shared/src/index.ts'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   build: {
     chunkSizeWarningLimit: 700,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
