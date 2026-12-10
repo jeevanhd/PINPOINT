@@ -33,7 +33,7 @@ CMD ["npm", "run", "dev:all"]
 # Install only the dependencies used by the API, worker and migrator.
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY . .
+COPY --chown=node:node . .
 RUN npm ci --omit=dev --workspace=@pinpoint/api \
  && npm run db:generate -w @pinpoint/api \
  && mkdir -p /app/apps/api/storage \
