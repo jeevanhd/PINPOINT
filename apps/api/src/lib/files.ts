@@ -1,4 +1,4 @@
-import FileType from 'file-type';
+import { fileTypeFromBuffer } from 'file-type';
 import { PDFDocument } from 'pdf-lib';
 import { unsupportedType, unprocessable } from './errors';
 
@@ -17,7 +17,7 @@ export interface InspectedFile {
  */
 export async function inspectFile(buffer: Buffer): Promise<InspectedFile> {
   if (buffer.length === 0) throw unprocessable('That file is empty');
-  const sniffed = await FileType.fromBuffer(buffer);
+  const sniffed = await fileTypeFromBuffer(buffer).catch(() => undefined);
   const mime = sniffed?.mime;
   if (!mime || !(ALLOWED_MIME as readonly string[]).includes(mime)) {
     throw unsupportedType('Upload a PDF, JPG, PNG or WebP file');

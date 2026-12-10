@@ -7,6 +7,7 @@ import type { PlaceDto } from '@pinpoint/shared';
 import { apiGet, apiUpload } from '../lib/api';
 import { queryKeys } from '../lib/query';
 import { useLiveUpdates } from '../hooks/useLiveUpdates';
+import { PlaceImage } from '../components/PlaceImage';
 import { Button } from '../components/ui/Button';
 import { CameraCapture } from '../components/CameraCapture';
 import { FadeIn, Stagger, StaggerItem } from '../components/ui/Motion';
@@ -154,7 +155,7 @@ export function Palace() {
               className="group block overflow-hidden rounded-tile border border-line bg-surface"
             >
               <div className="relative aspect-[4/3] overflow-hidden">
-                <img
+                <PlaceImage
                   src={place.imageUrl}
                   alt={place.name}
                   loading="lazy"

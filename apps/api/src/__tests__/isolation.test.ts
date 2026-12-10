@@ -68,6 +68,19 @@ describe('user isolation', () => {
     expect(stillThere.body.title).toBe('Photosynthesis');
   });
 
+  it('serves a local place photo only to its owner', async () => {
+    const owner = await signup(app, 'photo-owner@example.com');
+    const other = await signup(app, 'photo-other@example.com');
+    const id = await createPlace(app, owner);
+    const place = await request(app).get(`/api/places/${id}`).set(owner.auth).expect(200);
+    const photo = place.body.imageUrl as string;
+    expect(photo).toMatch(/^\/api\/files\//);
+    await request(app).get(photo).expect(401);
+    await request(app).get(photo).set(other.auth).expect(404);
+    const response = await request(app).get(photo).set(owner.auth).expect('Content-Type', 'image/png').expect(200);
+    expect(response.body).toEqual(PNG_1PX);
+  });
+
   it('keeps recall rounds scoped to their owner', async () => {
     const a = await signup(app, 'owner@example.com');
     const b = await signup(app, 'other@example.com');

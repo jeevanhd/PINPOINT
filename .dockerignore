@@ -7,9 +7,9 @@ dist
 coverage
 logs
 apps/api/storage
+apps/api/uploads
 apps/api/storage-test
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
 *.log
 .DS_Store

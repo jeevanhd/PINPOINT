@@ -11,7 +11,7 @@ const EnvSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     API_PORT: z.coerce.number().int().positive().default(4000),
     WEB_ORIGIN: z.string().default('http://localhost:5173'),
-    PUBLIC_API_URL: z.string().default('http://localhost:4000'),
+    TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
 
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     REDIS_URL: z.string().optional().default(''),
@@ -33,7 +33,7 @@ const EnvSchema = z
     MAX_PAGES_PER_TOPIC: z.coerce.number().int().positive().max(2).default(2),
 
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
-    SEED_ON_BOOT: booleanish,
+    ALLOW_MOCK_AI: booleanish,
   })
   .superRefine((value, ctx) => {
     if (value.STORAGE_DRIVER === 'cloudinary') {
@@ -47,12 +47,25 @@ const EnvSchema = z
         }
       }
     }
-    if (value.NODE_ENV === 'production' && value.JWT_SECRET.length < 32) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['JWT_SECRET'],
-        message: 'JWT_SECRET must be at least 32 characters in production',
-      });
+    if (value.NODE_ENV === 'production') {
+      const exampleSecrets = [
+        'change-me-to-a-long-random-string-min-32-chars',
+        'local-dev-secret-that-is-long-enough-for-hs256',
+      ];
+      if (value.JWT_SECRET.length < 32 || exampleSecrets.includes(value.JWT_SECRET)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_SECRET'],
+          message: 'Set an independent random JWT_SECRET of at least 32 characters in production',
+        });
+      }
+      if (!value.GEMINI_API_KEY.trim() && !value.ALLOW_MOCK_AI) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['GEMINI_API_KEY'],
+          message: 'Set a Gemini credential or explicitly allow mock AI for testing',
+        });
+      }
     }
   });
 

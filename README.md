@@ -57,7 +57,25 @@ Layers: **routes -> controllers -> services -> repositories (Prisma)**. No busin
 
 ---
 
-## Quick start
+## Production deployment
+
+The production Compose file runs the built web app behind Caddy with PostgreSQL, Redis, the API and a separate extraction worker. Run it on one Docker host with persistent storage. Point your hostname at the host and allow inbound TCP 80 and 443 for HTTPS. PostgreSQL, Redis and the API stay on the Compose network.
+
+```bash
+cp .env.production.example .env.production
+# Set APP_ORIGIN, generate both secrets with openssl rand -hex 32, and configure Gemini.
+docker compose --env-file .env.production -f compose.production.yml build api gateway
+docker compose --env-file .env.production -f compose.production.yml up -d --no-build --wait
+curl --fail https://pinpoint.example.com/api/ready
+```
+
+Use your actual hostname for the last command. Supply a Gemini API key and a model available to that key. For a disposable test stack, set `ALLOW_MOCK_AI=true` to use the deterministic demo provider. Production applies migrations without seeding the demo account. The API and worker share a volume for uploads. File downloads require the owner's bearer token.
+
+Before upgrading, take backups of PostgreSQL and the `storage` volume together and retain the previous release images. Stop the API and worker while taking coordinated backups so uploads and their database records match. Back up Redis if you need to preserve queued work. Repeat the build and start commands to upgrade. If a migration prevents rollback, restore the matching database and upload backup before starting the previous release. Keep `.env.production` in your secret storage.
+
+GitHub Actions runs checks against PostgreSQL and builds a disposable production stack for a smoke test covering migrations, static serving, WebSocket delivery, private uploads and Redis-backed extraction with mock AI.
+
+## Development quick start
 
 ### Option A - Docker (everything, one command)
 
@@ -78,9 +96,9 @@ One image, three roles: `api`, `worker` and `web` all run from the same build (`
 
 #### If the image pull fails
 
-`failed to resolve reference "docker.io/library/node:20-bookworm-slim": TLS handshake timeout` or `read: connection reset by peer` on a `production.cloudfront.docker.com` URL is your network reaching Docker Hub's CDN, not this repo. In order of how often it works:
+`failed to resolve reference "docker.io/library/node:22-bookworm-slim": TLS handshake timeout` or `read: connection reset by peer` on a `production.cloudfront.docker.com` URL is your network reaching Docker Hub's CDN, not this repo. In order of how often it works:
 
-1. **Retry.** These are usually transient. `docker pull node:20-bookworm-slim` on its own, then `docker compose up`.
+1. **Retry.** These are usually transient. `docker pull node:22-bookworm-slim` on its own, then `docker compose up`.
 2. **Force IPv4.** The classic signature is an IPv6 route that dies mid-transfer (`read tcp [2401:...]->[2600:9000:...]`).
    - Docker Desktop: Settings -> Resources -> Network, turn IPv6 off, apply and restart.
    - Linux: add `{"ipv6": false}` to `/etc/docker/daemon.json`, then `sudo systemctl restart docker`. To test quickly: `sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1`.
@@ -89,7 +107,7 @@ One image, three roles: `api`, `worker` and `web` all run from the same build (`
 
 ### Option B - Local Node (no Docker)
 
-You need Node 20+, PostgreSQL 14+ and (optionally) Redis.
+You need Node 22.13+, PostgreSQL 14+ and (optionally) Redis.
 
 ```bash
 npm install
@@ -123,7 +141,7 @@ Seeded with: unit *Biology - Unit 3*, topic *Photosynthesis* (6 key points), pla
 | `JWT_SECRET` | - | **required**, 16+ chars (32+ in production) |
 | `API_PORT` | `4000` | |
 | `WEB_ORIGIN` | `http://localhost:5173` | CORS allowlist, comma separated |
-| `PUBLIC_API_URL` | `http://localhost:4000` | base for locally served files |
+| `TRUST_PROXY_HOPS` | `0` | Set to `1` when API traffic reaches Express through a single trusted proxy |
 | `REDIS_URL` | empty | empty = inline queue, memory rate limit, local bus |
 | `GEMINI_API_KEY` | empty | empty = deterministic mock provider |
 | `GEMINI_MODEL` | `gemini-2.0-flash` | Flash-class model name |
@@ -147,7 +165,7 @@ Environment is validated with zod at startup; a bad config fails loudly with the
 | `npm run dev:api` / `dev:worker` / `dev:web` | one process each |
 | `npm run lint` | ESLint (flat config, no `any`) |
 | `npm run typecheck` | tsc for shared, api and web |
-| `npm test` | vitest: 26 tests |
+| `npm test` | vitest: 27 tests |
 | `npm run verify` | lint + typecheck + tests |
 | `npm run db:migrate` / `db:seed` / `db:studio` | Prisma |
 | `npm run build` | production web bundle |
@@ -221,13 +239,9 @@ The one red flag is the point: the product shows you what to revisit, it does no
 
 ---
 
-## What is verified, and what is not
+## Development test coverage
 
-**Verified in this build** (real PostgreSQL 16, real HTTP, 26 tests + a live smoke run): migrations, seed, auth, user isolation, 2-page limit, extraction job via the inline driver, explain + code-side scoring, gap endpoint, places, flags, flag drag persistence, recall start/hide/submit/finish, dashboard tasks, exam countdown, socket payload contract, web production build, and the API serving stored images.
-
-**Not executed here** (no Redis or Docker in the build environment): the BullMQ worker process, the Redis socket adapter, and the Redis rate-limit store. The code paths exist and typecheck; treat them as unverified until you run `docker compose up`. The Docker packaging itself (`Dockerfile`, `docker-compose.yml`) is likewise unrun - the compose graph was validated by parsing it, not by building it.
-
-**Also not exercised here**: real Gemini calls (no key - the mock provider ran instead) and real Cloudinary uploads. Both sit behind the same interfaces the mock and local drivers implement.
+The PostgreSQL test suite exercises migrations, auth, user isolation, upload limits, inline extraction, scoring, places, flags, recall and dashboard tasks. The production smoke test exercises the Docker stack, Redis queue, Redis rate-limit store and WebSocket event delivery. The smoke test uses mock AI and local storage. Live Gemini and Cloudinary require provider credentials.
 
 ---
 

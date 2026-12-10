@@ -4,7 +4,7 @@
 # only the command differs. Debian slim (not alpine) because argon2 ships glibc
 # prebuilds and Prisma needs openssl - on alpine both would compile from source.
 
-FROM node:20-bookworm-slim AS base
+FROM node:22-bookworm-slim AS base
 ENV NODE_ENV=development \
     npm_config_update_notifier=false \
     npm_config_fund=false \
@@ -29,3 +29,28 @@ RUN npx prisma generate --schema apps/api/prisma/schema.prisma
 FROM build AS dev
 EXPOSE 4000 5173
 CMD ["npm", "run", "dev:all"]
+
+# Install only the dependencies used by the API, worker and migrator.
+FROM base AS runtime
+ENV NODE_ENV=production
+COPY . .
+RUN npm ci --omit=dev --workspace=@pinpoint/api \
+ && npm run db:generate -w @pinpoint/api \
+ && mkdir -p /app/apps/api/storage \
+ && chown node:node /app/apps/api/storage \
+ && rm -rf /root/.npm
+WORKDIR /app/apps/api
+USER node
+EXPOSE 4000
+CMD ["node", "--import", "tsx", "src/index.ts"]
+
+FROM base AS web-build
+COPY . .
+RUN npm ci --include=dev && npm run build
+
+FROM caddy:2-alpine AS gateway
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=web-build /app/apps/web/dist /srv
+
+# Preserve the development image as the default build target.
+FROM dev AS default
