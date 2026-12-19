@@ -39,37 +39,22 @@ export function Login() {
       await login({ email: 'demo@pinpoint.app', password: 'pinpoint123' });
       navigate('/', { replace: true });
     } catch {
-      toast.error('The demo account is not seeded yet. Run npm run db:seed.');
+      toast.error('The demo is unavailable right now. Please try again later.');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <main className="relative z-10 mx-auto flex min-h-[100dvh] max-w-[420px] flex-col justify-center px-5 py-10">
-      <FadeIn>
-        <div className="mb-8 flex items-center gap-2 text-pine">
-          <span className="rounded-full border border-line bg-surface p-2">
-            <MapPin size={18} strokeWidth={1.75} />
-          </span>
-          <span className="font-display text-[1.35rem] tracking-tight">Pinpoint</span>
-        </div>
-
-        <h1 className="text-[2.1rem] leading-[1.05]">
-          Explain it.
-          <br />
-          Pin it.
-          <br />
-          <span className="text-pine">Own it.</span>
-        </h1>
-        <p className="mt-3 max-w-[36ch] text-[14px] leading-relaxed text-muted">
-          Say a topic out loud, see exactly what you missed, then pin each idea to a photo of a place
-          you already know.
-        </p>
+    <main className="welcome">
+      <FadeIn className="welcome-intro">
+        <div className="brand"><MapPin /> Pinpoint</div>
+        <h1>Explain it. Pin it.<br /><em>Own it.</em></h1>
+        <p>Explain a topic out loud. Pin the ideas you missed to a familiar place, then revisit them from memory.</p>
       </FadeIn>
-
-      <FadeIn delay={0.08} className="mt-8">
-        <div className="card p-5">
+      <FadeIn delay={0.08} className="welcome-form">
+        <div className="card">
+          <h2 className="mb-5 text-[1.8rem]">{mode === 'login' ? 'Welcome back' : 'Get started'}</h2>
           <div className="mb-4 flex rounded-pill border border-line p-1 text-[13px]">
             {(['login', 'signup'] as const).map((value) => (
               <button
@@ -110,7 +95,7 @@ export function Login() {
               <span className="eyebrow">Email</span>
               <input
                 className="field mt-1"
-                type="email"
+                type="email" placeholder="you@example.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="email"
@@ -121,7 +106,7 @@ export function Login() {
               <span className="eyebrow">Password</span>
               <input
                 className="field mt-1"
-                type="password"
+                type="password" placeholder={mode === 'signup' ? 'At least 8 characters' : 'Enter your password'}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
@@ -139,9 +124,9 @@ export function Login() {
             type="button"
             onClick={() => void useDemo()}
             disabled={busy}
-            className="mt-4 w-full text-center text-[12.5px] text-muted underline decoration-line underline-offset-4 hover:text-pine"
+            className="mt-3 w-full rounded-pill border border-line py-3 text-sm font-medium text-pine hover:bg-pine-soft"
           >
-            Use the demo account
+            Explore the demo
           </button>
         </div>
       </FadeIn>

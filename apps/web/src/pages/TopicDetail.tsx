@@ -38,12 +38,12 @@ export function TopicDetail() {
 
   useEffect(() => {
     const topic = topicQuery.data;
-    if (!topic) return;
+    if (!topic || dirty) return;
     setTitle(topic.title);
     setNotes(topic.notes);
     setPoints(topic.keyPoints.map((kp) => ({ id: kp.id, text: kp.text })));
     setDirty(false);
-  }, [topicQuery.data]);
+  }, [topicQuery.data, dirty]);
 
   const save = useMutation({
     mutationFn: () =>
@@ -53,7 +53,8 @@ export function TopicDetail() {
         // Existing ids are kept so flags and explanations stay linked.
         keyPoints: points.filter((p) => p.text.trim()).map((p) => (p.id != null ? { id: p.id, text: p.text } : { text: p.text })),
       }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      queryClient.setQueryData(queryKeys.topic(id), saved);
       setDirty(false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.topic(id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });

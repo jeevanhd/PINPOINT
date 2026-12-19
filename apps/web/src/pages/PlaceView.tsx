@@ -30,11 +30,12 @@ export function PlaceView() {
   const reduce = useReducedMotion();
   const imageWrapRef = useRef<HTMLDivElement | null>(null);
 
+  const [position, setPosition] = useState({xPct: 50, yPct: 50});
   const [placing, setPlacing] = useState(false);
   const [draftPosition, setDraftPosition] = useState<{ xPct: number; yPct: number } | null>(null);
   const [draftLabel, setDraftLabel] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
-  const [draftKeyPoint, setDraftKeyPoint] = useState<number | ''>('');
+  const [draftKeyPoint, setDraftKeyPoint] = useState('');
   const [selected, setSelected] = useState<FlagDto | null>(null);
   const [editing, setEditing] = useState(false);
 
@@ -67,7 +68,9 @@ export function PlaceView() {
       topicId?: string | null;
       keyPointId?: number | null;
     }) => apiPost<FlagDto>(`/places/${id}/flags`, payload),
-    onSuccess: () => {
+    onSuccess: (flag) => {
+      queryClient.setQueryData<PlaceDetailDto>(queryKeys.place(id), current =>
+        current && {...current, flags: [...current.flags.filter(f => f.id !== flag.id), flag]});
       invalidate();
       setDraftPosition(null);
       setDraftLabel('');
@@ -99,12 +102,14 @@ export function PlaceView() {
   });
 
   const place = placeQuery.data;
-  const pendingGaps = gapsQuery.data?.gaps ?? [];
+  const pendingGaps = gapsQuery.data?.gaps.filter(gap =>
+    !place?.flags.some(flag => flag.topicId === pinTopic && flag.keyPointId === gap.id)) ?? [];
   const topicKeyPoints = useMemo(
     () => topicsQuery.data?.flatMap((t) => t.keyPoints.map((kp) => ({ ...kp, topicId: t.id, topicTitle: t.title }))) ?? [],
     [topicsQuery.data],
   );
 
+  const linkedPoint = topicKeyPoints.find(kp => `${kp.topicId}-${kp.id}` === draftKeyPoint);
   const pctFromEvent = (event: React.MouseEvent<HTMLDivElement>): { xPct: number; yPct: number } | null => {
     const rect = imageWrapRef.current?.getBoundingClientRect();
     if (!rect) return null;
@@ -116,7 +121,11 @@ export function PlaceView() {
 
   const onPhotoTap = (event: React.MouseEvent<HTMLDivElement>) => {
     const pct = pctFromEvent(event);
-    if (!pct) return;
+    if (pct) placePin(pct);
+  };
+
+  const placePin = (pct: typeof position) => {
+    if (createFlag.isPending) return;
     if (pinTopic && pendingGaps.length > 0) {
       const next = pendingGaps[0];
       if (!next) return;
@@ -248,7 +257,24 @@ export function PlaceView() {
         </div>
       </FadeIn>
 
-      {place.flags.length === 0 && (
+      {pinTopic && gapsQuery.data && !pendingGaps.length && (
+        <p role="status" className="rounded-xl bg-pine-soft p-3 text-sm text-pine">All gaps pinned here.</p>
+      )}
+      {(placing || pendingGaps.length > 0) && (
+        <details className="card p-3 text-sm">
+          <summary className="cursor-pointer">Position with keyboard</summary>
+          {(['xPct', 'yPct'] as const).map(axis => (
+            <label key={axis} className="mt-3 flex items-center gap-3">
+              {axis === 'xPct' ? 'From left' : 'From top'}
+              <input type="range" min="1" max="99" value={position[axis]}
+                onChange={event => setPosition({...position, [axis]: Number(event.target.value)})} />
+              {position[axis]}%
+            </label>
+          ))}
+          <Button size="sm" disabled={createFlag.isPending} onClick={() => placePin(position)}>Pin here</Button>
+        </details>
+      )}
+      {!pendingGaps.length && place.flags.length === 0 && (
         <p className="text-[12.5px] text-muted">
           No flags yet. Tap Add flag, then tap a spot on the photo.
         </p>
@@ -267,8 +293,8 @@ export function PlaceView() {
                 ...draftPosition,
                 label: draftLabel.trim() || 'Untitled flag',
                 notes: draftNotes,
-                topicId: draftKeyPoint !== '' ? topicsQuery.data?.find((t) => t.keyPoints.some((kp) => kp.id === draftKeyPoint))?.id ?? null : null,
-                keyPointId: draftKeyPoint === '' ? null : Number(draftKeyPoint),
+                topicId: draftKeyPoint !== '' ? linkedPoint?.topicId ?? null : null,
+                keyPointId: draftKeyPoint === '' ? null : linkedPoint?.id,
               });
             }}
             disabled={createFlag.isPending}
@@ -302,11 +328,11 @@ export function PlaceView() {
             <select
               className="field mt-1"
               value={draftKeyPoint}
-              onChange={(event) => setDraftKeyPoint(event.target.value === '' ? '' : Number(event.target.value))}
+              onChange={(event) => setDraftKeyPoint(event.target.value)}
             >
               <option value="">Free note</option>
               {topicKeyPoints.map((kp) => (
-                <option key={`${kp.topicId}-${kp.id}`} value={kp.id}>
+                <option key={`${kp.topicId}-${kp.id}`} value={`${kp.topicId}-${kp.id}`}>
                   {kp.topicTitle}: {kp.text.slice(0, 48)}
                 </option>
               ))}

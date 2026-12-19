@@ -4,22 +4,22 @@
 
 /* ---- Tokens: the single source of truth for the visual language ---- */
 :root {
-  --paper: #f6f1e7;
-  --surface: #fffdf8;
-  --pine: #2f5d50;
+  --paper: #f7f6ef;
+  --surface: #fffefa;
+  --pine: #175548;
   --pine-deep: #24463c;
   --pine-soft: #dde7e1;
   --ember: #e07a3f;
   --ember-soft: #f7e1d3;
   --mustard: #c9a227;
   --mustard-soft: #f3e9c6;
-  --ink: #23201c;
-  --muted: #6b645a;
-  --line: #e2daca;
+  --ink: #162f2b;
+  --muted: #596860;
+  --line: #dcded3;
   --good: #3f7a5e;
   --warn: #b8860b;
   --bad: #b4462f;
-  --grain-opacity: 0.05;
+  --grain-opacity: 0.032;
   color-scheme: light;
 }
 
@@ -127,8 +127,8 @@
   .card {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: 0 1px 2px rgba(35, 32, 28, 0.05);
+    border-radius: 18px;
+    box-shadow: 0 5px 18px rgba(25, 55, 44, 0.045);
   }
 
   .card-quiet {
@@ -201,4 +201,100 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.brand, .masthead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.brand {
+  color: var(--pine);
+  font: 600 25px Fraunces, Georgia, serif;
+  letter-spacing: -.045em;
+}
+.brand svg {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  background: var(--pine);
+  color: var(--surface);
+  border-radius: 50% 50% 50% 12px;
+}
+.masthead {
+  justify-content: space-between;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.welcome {
+  position: relative;
+  margin: auto;
+  width: min(1160px, 94%);
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 6%;
+  align-items: center;
+  padding: 36px 0;
+}
+.welcome-intro {
+  background: #d3e5de url('/valley.svg') bottom center / 100% auto no-repeat;
+  color: #153e36;
+  border-radius: 30px;
+  padding: 7% 7% 46%;
+}
+.welcome-intro h1 {
+  margin: 48px 0 18px;
+  font-size: clamp(38px, 5.25vw, 65px);
+  letter-spacing: -.055em;
+  line-height: 1.03;
+}
+.welcome-intro em { font-weight: 400; }
+.welcome-intro p { max-width: 42ch; line-height: 1.6; }
+.welcome-form .card { padding: clamp(22px, 3vw, 42px); border-radius: 24px; }
+.welcome-form .eyebrow { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.welcome-form .field { margin: 6px 0 5px; }
+.greeting {
+  border-radius: 22px;
+  padding: 38px 46% 38px 34px;
+  margin-bottom: 24px;
+  position: relative;
+  overflow: hidden;
+  background: #d3e5de;
+  color: #153e36;
+  overflow-wrap: anywhere;
+}
+.greeting h1 { font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -.04em; }
+.greeting p { color: #36594f; }
+article.card { transition: box-shadow .2s, border-color .2s; }
+article.card:focus-within, article.card:hover {
+  border-color: var(--pine);
+  box-shadow: 0 6px 18px #153e3610;
+}
+@media (min-width: 900px) {
+  .greeting::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 55%;
+    background: url('/valley.svg') center / cover no-repeat;
+    mask-image: linear-gradient(90deg, transparent, black 27%);
+  }
+  .masthead nav { position: static; background: none; border: none; backdrop-filter: none; }
+  .masthead nav a { flex-direction: row; justify-content: center; font-size: 14px; gap: 7px; padding: 14px 20px; }
+  .masthead nav li { flex: auto; }
+  .masthead .scribble::after { display: none; }
+  .app-shell main > div:not(:has(.greeting)) { max-width: 820px; margin: auto; }
+  main h1 { font-size: 36px; letter-spacing: -.035em; }
+  article.card { padding: 22px; }
+  article.card h3 { font-size: 21px; }
+}
+@media (max-width: 899px) {
+  .welcome { width: min(480px, 92%); display: block; padding: 16px 0; }
+  .welcome-intro { padding: 21px 22px 44%; border-radius: 22px; }
+  .welcome-intro h1 { margin: 22px 0 10px; }
+  .welcome-intro p { font-size: 14px; }
+  .welcome-form { margin-top: 14px; }
+  .greeting { padding: 24px 22px 38%; background: #d3e5de url('/valley.svg') center bottom / 100% auto no-repeat; }
+  .field { font-size: 16px; }
 }
