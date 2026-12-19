@@ -6,13 +6,12 @@ import { Check, FileUp, FolderPlus, Loader2, PenLine, Plus, Trash2, Upload } fro
 import { toast } from 'sonner';
 import type {
   FileDonePayload,
-  FileErrorPayload,
   FileProgressPayload,
   TopicDto,
   UnitDto,
 } from '@pinpoint/shared';
-import { fileDoneSchema, fileErrorSchema, fileProgressSchema } from '@pinpoint/shared';
-import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from '../lib/api';
+import { fileDoneSchema, fileProgressSchema } from '@pinpoint/shared';
+import { api, apiDelete, apiGet, apiPatch, apiPost, apiUpload } from '../lib/api';
 import { connectSocket } from '../lib/socket';
 import { queryKeys } from '../lib/query';
 import { useLiveUpdates } from '../hooks/useLiveUpdates';
@@ -91,10 +90,9 @@ export function Topic() {
       <FadeIn>
         <header>
           <p className="eyebrow">Topic</p>
-          <h1 className="mt-1 text-[1.7rem]">Bring in one page</h1>
+          <h1 className="mt-1 text-[1.7rem]">Add study material</h1>
           <p className="mt-1 max-w-[52ch] text-[13.5px] leading-relaxed text-muted">
-            Two pages per topic, maximum. Pinpoint reads them and hands you 5 to 8 key points - edit them
-            before anything is saved.
+            Upload up to two pages per topic. Your file is stored on upload. Review the key points or discard the topic and its file.
           </p>
         </header>
       </FadeIn>
@@ -240,62 +238,75 @@ function UploadMaterial({
   const [unitId, setUnitId] = useState<string>('');
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
-  const draftRef = useRef<Draft | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const client = useQueryClient();
+  const [job, setJob] = useState<{topicId: string; fileId: string; pageCount: number; demo: boolean}>();
+  const removeDraft = useCallback(async (id: string) => {
+    await apiDelete(`/topics/${id}`);
+    for (const queryKey of [queryKeys.dashboard, queryKeys.topics, queryKeys.units]) {
+      void client.invalidateQueries({queryKey});
+    }
+  }, [client]);
 
+  // A job may already be complete by the time the upload returns.
   useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
-
-  // Progress arrives on the shared socket, validated against the contract.
-  useEffect(() => {
+    if (!job || stage !== 'analyzing') return;
     const socket = connectSocket();
+    const controller = new AbortController();
+    let timer: number;
+    const matches = (data: {topicId: string; fileId: string}) =>
+      !controller.signal.aborted && data.topicId === job.topicId && data.fileId === job.fileId;
     const onProgress = (raw: unknown) => {
       const parsed = fileProgressSchema.safeParse(raw);
-      if (!parsed.success) return;
+      if (!parsed.success || !matches(parsed.data)) return;
       const payload: FileProgressPayload = parsed.data;
-      if (payload.topicId !== draftRef.current?.topicId) return;
-      setProgress(payload.progress);
+      setProgress(previous => Math.max(previous, payload.progress));
       setStageLabel(payload.stage);
     };
     const onDone = (raw: unknown) => {
       const parsed = fileDoneSchema.safeParse(raw);
-      if (!parsed.success) return;
-      const payload: FileDonePayload = parsed.data;
-      if (payload.topicId !== draftRef.current?.topicId) return;
-      setDraft((current) =>
-        current
-          ? {
-              ...current,
-              title: payload.extraction.title,
-              notes: payload.extraction.notes,
-              points: payload.extraction.keyPoints.map((kp) => kp.text),
-            }
-          : current,
-      );
+      if (!parsed.success || !matches(parsed.data)) return;
+      controller.abort();
+      const {title, notes, keyPoints} = parsed.data.extraction;
+      setDraft(current => current && {...current, title, notes, points: keyPoints.map(kp => kp.text)});
       setStage('review');
-      setProgress(100);
     };
-    const onError = (raw: unknown) => {
-      const parsed = fileErrorSchema.safeParse(raw);
-      if (!parsed.success) return;
-      const payload: FileErrorPayload = parsed.data;
-      if (payload.topicId !== draftRef.current?.topicId) return;
+    const fail = (message: string) => {
+      if (controller.signal.aborted) return;
+      controller.abort();
       setStage('idle');
-      toast.error(payload.message);
+      toast.error(message);
+    };
+    const deadline = window.setTimeout(() => fail('Processing is delayed. Check your topics or try uploading again.'), 120000);
+    const poll = async () => {
+      if (controller.signal.aborted) return;
+      try {
+        const status = await api<Partial<FileDonePayload> & {stage: string; error?: {message: string}}>(
+          `/topics/${job.topicId}/files/${job.fileId}/job`, {signal: controller.signal});
+        if (status.stage === 'done') onDone({...status, pageCount: job.pageCount});
+        else if (status.stage === 'error' && status.fileId === job.fileId && status.topicId === job.topicId)
+          fail(status.error?.message || 'Processing failed. Try another file.');
+        else onProgress(status);
+      } catch {
+        // Temporary network errors are retried until the deadline.
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(poll, 2000);
     };
     socket.on('file:progress', onProgress);
     socket.on('file:done', onDone);
-    socket.on('file:error', onError);
+    void poll();
     return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      window.clearTimeout(deadline);
       socket.off('file:progress', onProgress);
       socket.off('file:done', onDone);
-      socket.off('file:error', onError);
     };
-  }, []);
+  }, [job, stage]);
 
   const upload = useCallback(
     async (file: File) => {
+      let createdId: string | undefined;
       setStage('uploading');
       setProgress(5);
       setStageLabel('uploading');
@@ -309,20 +320,21 @@ function UploadMaterial({
           unitId: unitId || null,
         });
         setDraft({ topicId: topic.id, title: topic.title, notes: '', points: [], source: 'uploaded' });
-        draftRef.current = { topicId: topic.id, title: topic.title, notes: '', points: [], source: 'uploaded' };
-
+        createdId = topic.id;
         const form = new FormData();
         form.append('file', file);
-        await apiUpload(`/topics/${topic.id}/files`, form);
+        const result = await apiUpload<{fileId: string; pageCount: number; demo: boolean}>(`/topics/${topic.id}/files`, form);
+        setJob({...result, topicId: topic.id});
         setStage('analyzing');
         setStageLabel('reading');
       } catch (err) {
         setStage('idle');
+        if (createdId) await removeDraft(createdId).catch(() => toast.error('Could not remove the incomplete topic.'));
         const message = err instanceof Error ? err.message : 'Upload failed';
         toast.error(message);
       }
     },
-    [unitId],
+    [unitId, removeDraft],
   );
 
   const save = useCallback(async () => {
@@ -348,13 +360,13 @@ function UploadMaterial({
     }
   }, [draft, onSaved]);
 
-  if (stage === 'review' && draft) {
+  if ((stage === 'review' || stage === 'saving') && draft) {
     return (
       <FadeIn>
         <div className="card space-y-3 p-4">
           <div className="flex items-center gap-2 text-good">
             <Check size={16} strokeWidth={2} />
-            <p className="text-[12.5px] font-medium">Extracted. Edit anything that is not right.</p>
+            <p className="text-[12.5px] font-medium">{job?.demo ? 'Demo mode — these are sample notes. Your file was not analyzed.' : 'Review the notes and key points before saving.'}</p>
           </div>
           <input
             className="field text-[15px] font-medium"
@@ -406,9 +418,18 @@ function UploadMaterial({
             </Button>
             <Button
               variant="quiet"
-              onClick={() => {
-                setDraft(null);
-                setStage('idle');
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                try {
+                  await removeDraft(draft.topicId);
+                  setDraft(null);
+                  setStage('idle');
+                } catch {
+                  toast.error('Could not discard this topic. Try again.');
+                } finally {
+                  setSaving(false);
+                }
               }}
             >
               Discard
@@ -424,7 +445,7 @@ function UploadMaterial({
       <div className="card space-y-3 p-4">
         <div className="flex items-center gap-2 text-[13px]">
           <Loader2 size={15} className="animate-spin text-pine" strokeWidth={1.9} />
-          <span>{stageLabel === 'analyzing' ? 'Reading your page and finding key points…' : 'Uploading…'}</span>
+          <span>{job?.demo && stage === 'analyzing' ? 'Preparing sample notes…' : stageLabel !== 'uploading' ? 'Finding key points…' : 'Uploading…'}</span>
         </div>
         <div className="h-1.5 overflow-hidden rounded-pill bg-[color-mix(in_srgb,var(--line)_70%,transparent)]">
           <motion.div
@@ -440,7 +461,7 @@ function UploadMaterial({
 
   return (
     <div
-      className={`card space-y-3 p-4 transition-colors ${dragging ? 'border-pine bg-[color-mix(in_srgb,var(--pine)_6%,transparent)]' : ''}`}
+      className={`card space-y-4 p-5 transition-colors ${dragging ? 'border-pine bg-[color-mix(in_srgb,var(--pine)_6%,transparent)]' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -453,12 +474,10 @@ function UploadMaterial({
         if (file) void upload(file);
       }}
     >
-      <div className="flex items-center gap-2">
-        <Upload size={16} strokeWidth={1.8} className="text-pine" />
-        <p className="text-[13.5px] font-medium">Drop a PDF or a photo here</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => inputRef.current?.click()}>
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-pine bg-pine-soft px-4 py-6">
+        <Upload size={26} strokeWidth={1.6} className="text-pine" />
+        <h2 className="text-center text-xl text-pine">Drop a PDF or photo here</h2>
+        <Button variant="outline" onClick={() => inputRef.current?.click()}>
           <FileUp size={15} strokeWidth={1.8} />
           Choose a file
         </Button>
@@ -475,7 +494,7 @@ function UploadMaterial({
         />
         {units.length > 0 && (
           <select
-            className="field h-9 w-auto py-0 text-[13px]"
+            className="field h-9 w-auto max-w-full py-0 text-[13px]"
             value={unitId}
             onChange={(event) => setUnitId(event.target.value)}
             aria-label="Unit"
@@ -491,6 +510,7 @@ function UploadMaterial({
       </div>
       <div className="border-t border-dashed border-line pt-3">
         <CameraCapture
+          showPicker={false}
           label="Photograph a page"
           hint="Fill the frame with the page"
           onCapture={(file) => void upload(file)}
