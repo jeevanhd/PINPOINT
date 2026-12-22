@@ -9,6 +9,7 @@ interface CameraCaptureProps {
   hint?: string;
   disabled?: boolean;
   compress?: boolean;
+  showPicker?: boolean;
 }
 
 type Phase = 'idle' | 'streaming' | 'preview' | 'blocked';
@@ -26,6 +27,7 @@ export function CameraCapture({
   hint = 'Hold steady, fill the frame',
   disabled = false,
   compress = true,
+  showPicker = true,
 }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -147,15 +149,15 @@ export function CameraCapture({
       />
 
       {phase === 'idle' && (
-        <div className="flex flex-wrap gap-2">
+        <div className={showPicker ? "flex flex-wrap gap-2" : "flex justify-center"}>
           <Button variant="primary" onClick={() => void start()} disabled={disabled || busy}>
             <Camera size={17} strokeWidth={1.75} />
             {label}
           </Button>
-          <Button variant="outline" onClick={() => fileInputRef.current?.click()} disabled={disabled || busy}>
+          {showPicker && <Button variant="outline" onClick={() => fileInputRef.current?.click()} disabled={disabled || busy}>
             <ImagePlus size={17} strokeWidth={1.75} />
             Choose file
-          </Button>
+          </Button>}
         </div>
       )}
 

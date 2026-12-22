@@ -74,7 +74,7 @@ export function Home() {
   return (
     <div className="pt-2">
       <FadeIn>
-        <header className="mb-5">
+        <header className="greeting">
           <p className="eyebrow">
             {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
@@ -89,8 +89,8 @@ export function Home() {
         </header>
       </FadeIn>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_318px]">
-        <div className="space-y-4">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_318px]">
+        <div className="min-w-0 space-y-5">
           {nearest && (
             <FadeIn delay={0.04}>
               <section className="card relative overflow-hidden p-5" aria-label="Days until nearest exam">

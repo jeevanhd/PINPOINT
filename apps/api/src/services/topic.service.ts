@@ -1,3 +1,4 @@
+import { aiEnabled } from '../config/env';
 import type {
   CreateTopicInput,
   TopicDto,
@@ -151,7 +152,7 @@ export const topicService = {
     userId: string,
     topicId: string,
     upload: { buffer: Buffer; originalName: string },
-  ): Promise<{ fileId: string; pageCount: number; status: 'queued' }> {
+  ): Promise<{ fileId: string; pageCount: number; status: 'queued'; demo: boolean }> {
     const topic = await topicRepository.findForUser(userId, topicId);
     if (!topic) throw notFound('That topic does not exist');
 
@@ -186,7 +187,7 @@ export const topicService = {
     });
 
     await publishToUser(userId, 'dashboard:updated', { reason: 'topic' });
-    return { fileId: file.id, pageCount: inspected.pageCount, status: 'queued' };
+    return { fileId: file.id, pageCount: inspected.pageCount, status: 'queued', demo: !aiEnabled };
   },
 
   async deleteFile(userId: string, topicId: string, fileId: string): Promise<void> {
